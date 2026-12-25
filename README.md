@@ -182,6 +182,29 @@ bash scripts/build.sh
 - **声音权利**：仅使用自己有权上传和克隆的参考声音。模型生成的声线、方言、演唱和克隆相似度受模型与输入影响，不作固定效果保证。
 - **暂不提供**：实时低延迟音频流式播放、MP3 音频导出、云端永久 Voice ID 训练、音色市场、远程 HTTP MCP 服务和任意 NAS 文件管理。MP3 仅用于克隆样本输入。
 
+## GitHub Actions 自动检查与发布
+
+[Studio CI](.github/workflows/ci.yml) 在 PR、推送到 `main`、推送 `v*` 标签时运行。也可在 Actions 页面手动运行检查，手动运行不会发布。构建任务保留安装包和校验文件 14 天，安全检查通过前请勿分发构建产物。
+
+- 前端执行类型检查、生产构建、Vitest、Node 测试和 Chromium 试听下载测试。浏览器测试使用模拟 API。Linux 任务验证 .NET、CLI、MCP、网关、生命周期和 FPK，普通 CI 无需 NAS 或 MiMo Key。
+- Gitleaks、ShellCheck、npm、NuGet 和 CodeQL 检查与构建并行。核心测试失败、脚本错误、密钥泄漏、高危或严重漏洞、必需扫描失败均阻止发布。中低危和常规质量提示仅警告。Dependabot 每周检查更新，PR 需单独审阅。
+- 发布前确保 Actions 允许工作流使用 CodeQL 高级配置及发布任务的 `contents: write`。建议用仓库规则限制版本标签的创建、修改和删除，仅从已审阅的提交打标签。普通检查没有发布权限。
+
+### 发布一个版本
+
+在目标提交创建并推送一个标签。例如发布候选版：
+
+```bash
+git tag v0.9.0-rc.1
+git push origin v0.9.0-rc.1
+```
+
+正式版使用 `vX.Y.Z`。预发布版使用 `vX.Y.Z-beta.N` 或 `vX.Y.Z-rc.N`（N 从 1 开始），自动标记为 Pre-release，不替换最新正式版。其他 `v*` 标签校验失败。标签去掉 v 后写入打包副本，源码不变。暂未验证预发布版在 fnOS 上的原位升级顺序，请先备份并使用测试设备。
+
+如需自定义中文更新内容，在根目录 `CHANGELOG.md` 增加与标签对应的二级标题，例如 `## [0.9.0-rc.1] - 2026-12-25`。缺失或为空时，从可达的上一正式版起提取最多 50 条提交摘要和比较链接。首次发布使用最近提交。自动化结果不代表真机安装或真实合成验收。
+
+发布任务仅使用本次构建验证过的 `mimotts-<版本>.fpk` 与 `SHA256SUMS`。草稿附件摘要全部校验后才公开。上传中断时优先在 Actions 重跑失败任务以复用原产物。同提交、同摘要的草稿可补传，完整发布可重复检查。已有内容冲突时停止，请核对草稿或使用新版本号。下载两个附件后可在同目录执行 `sha256sum -c SHA256SUMS`。
+
 ## ✅ 测试与已知限制
 
 项目保留各阶段实际验收记录：[PR1](verification/PR1.md) · [PR2](verification/PR2.md) · [PR3](verification/PR3.md) · [PR4](verification/PR4.md) · [PR5](verification/PR5.md) · [PR6](verification/PR6.md) · [PR7](verification/PR7.md)。
