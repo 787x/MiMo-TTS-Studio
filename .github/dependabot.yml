@@ -2,13 +2,25 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
     schedule:
       interval: weekly
   - package-ecosystem: npm
     directory: /frontend
+    groups:
+      frontend:
+        patterns: ["*"]
+        update-types: [minor, patch]
     schedule:
       interval: weekly
   - package-ecosystem: nuget
     directories: [/backend, /agent, /agent-shared, /tests, /mcp-tests]
+    groups:
+      dotnet:
+        patterns: ["*"]
+        update-types: [minor, patch]
     schedule:
       interval: weekly

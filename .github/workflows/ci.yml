@@ -17,7 +17,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       artifact: ${{ steps.bundle.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -27,10 +27,10 @@ jobs:
           python3 scripts/release.py "$GITHUB_REF_NAME"
           echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
           echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -64,27 +64,40 @@ jobs:
       - name: Linux tests
         run: bash scripts/linux-tests.sh
       - id: bundle
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: fpk-${{ github.run_attempt }}
           path: release/
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - name: Test release artifact download on PRs
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.bundle.outputs.artifact-id }}
+          merge-multiple: true
+          path: artifacts/download
+      - name: Verify downloaded package against original checksums
+        if: github.event_name == 'pull_request'
+        working-directory: artifacts/download
+        run: |
+          cmp SHA256SUMS ../../release/SHA256SUMS
+          sha256sum -c SHA256SUMS
 
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Gitleaks
@@ -119,7 +132,7 @@ jobs:
       matrix:
         language: [csharp, javascript-typescript, python, actions]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: github/codeql-action/init@v4
@@ -141,11 +154,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.build.outputs.artifact }}
           merge-multiple: true
