@@ -2,24 +2,30 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
         update-types: [minor, patch]
     schedule:
-      interval: weekly
+      interval: monthly
   - package-ecosystem: npm
     directory: /frontend
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend:
         patterns: ["*"]
         update-types: [minor, patch]
     schedule:
-      interval: weekly
+      interval: monthly
   - package-ecosystem: nuget
     directories: [/backend, /agent, /agent-shared, /tests, /mcp-tests]
     ignore:
-      - dependency-name: "Microsoft.Extensions.Hosting"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
       shared-mcp:
@@ -31,4 +37,4 @@ updates:
         exclude-patterns: ["ModelContextProtocol"]
         update-types: [minor, patch]
     schedule:
-      interval: weekly
+      interval: monthly
