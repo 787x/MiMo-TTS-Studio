@@ -1,0 +1,153 @@
+name: Studio CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      artifact: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+        run: |
+          python3 scripts/release.py "$GITHUB_REF_NAME"
+          echo "RELEASE_TAG=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx vitest run --environment happy-dom tests/*.test.js
+          node --test tests/*.test.mjs
+          npx playwright install --with-deps chromium --only-shell
+          npx playwright test
+      - name: Install verified fnpack
+        run: |
+          curl -fsSL --retry 3 https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64 -o "$RUNNER_TEMP/fnpack"
+          echo "54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93  $RUNNER_TEMP/fnpack" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/fnpack"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Build and verify FPK
+        run: |
+          python3 tests/ci.py
+          bash scripts/build.sh --frontend-built
+          version=$(sed -n 's/^version=//p' packaging/manifest)
+          if [[ -n ${RELEASE_TAG:-} ]]; then version=${RELEASE_TAG#v}; fi
+          python3 tests/package.py artifacts/mimotts.fpk "$version"
+          git diff --exit-code -- packaging/manifest
+          mkdir release
+          cp artifacts/mimotts.fpk "release/mimotts-$version.fpk"
+          (cd release && sha256sum -- *.fpk > SHA256SUMS)
+      - name: Linux tests
+        run: bash scripts/linux-tests.sh
+      - id: bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: fpk-${{ github.run_attempt }}
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Gitleaks
+        run: |
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz -o "$RUNNER_TEMP/leaks.tar.gz"
+          echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  $RUNNER_TEMP/leaks.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/leaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts=HEAD .
+      - name: ShellCheck
+        run: |
+          shellcheck --severity=error scripts/*.sh packaging/cmd/* tests/*.sh
+          shellcheck scripts/*.sh packaging/cmd/* tests/*.sh || echo "::warning::Review ShellCheck findings"
+      - run: npm --prefix frontend audit --audit-level=high
+      - name: Audit direct and transitive NuGet dependencies
+        run: |
+          for project in */*.csproj; do
+            dotnet restore "$project" -p:NuGetAuditMode=all -warnaserror:NU1900,NU1903,NU1904,NU1905
+          done
+
+  codeql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v4
+        with:
+          output: sarif
+          upload: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && 'always' || 'never' }}
+      - run: python3 scripts/security.py sarif
+
+  publish:
+    needs: [build, security, codeql]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.build.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: publish-${{ github.ref }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: release
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release.py publish "$GITHUB_REF_NAME"

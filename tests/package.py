@@ -5,6 +5,8 @@ with tarfile.open(path,'r:gz') as outer:
     manifest=outer.extractfile('manifest').read().decode()
     fields=dict(line.split('=',1) for line in manifest.splitlines() if '=' in line)
     fields={k.strip():v.strip() for k,v in fields.items()}
+    if len(sys.argv)>2:
+        assert fields['version']==sys.argv[2], (fields['version'],sys.argv[2])
     assert fields['platform']=='x86' and fields['appname']=='mimotts'
     assert fields['ctl_stop']=='true' and 'service_port' not in fields
     assert fields['disable_authorization_path']=='false' and fields['micro_app']=='true'
