@@ -47,7 +47,15 @@ public sealed partial class Works : IHostedService
         Storage.PrivateDirectory(root);
     }
 
-    private string Folder(string id) => Path.Combine(root, id);
+    // GUID parsing alone tolerates surrounding whitespace. Keep the original
+    // hex casing because existing Linux work directories are case-sensitive.
+    private static bool IsWorkId(string? id) => id is { Length: 32 } && Storage.ValidId(id);
+
+    private string Folder(string id)
+    {
+        if (!IsWorkId(id)) throw new InputError("作品 ID 无效。");
+        return Path.Combine(root, Path.GetFileName(id));
+    }
     private string PathFor(string id, string name) => Path.Combine(Folder(id), name);
     private static T? Read<T>(string path) where T : class
     {
@@ -55,8 +63,13 @@ public sealed partial class Works : IHostedService
         using var input = File.OpenRead(path);
         return JsonSerializer.Deserialize<T>(input, Json);
     }
-    private WorkState? ReadState(string id) => !Storage.ValidId(id) ? null :
-        volatileStates.TryGetValue(id, out var pending) ? pending : Read<WorkState>(PathFor(id, "work.json"));
+    private WorkState? ReadState(string id)
+    {
+        if (!IsWorkId(id)) return null;
+        var state = volatileStates.TryGetValue(id, out var pending) ? pending : Read<WorkState>(PathFor(id, "work.json"));
+        if (state != null && state.View?.Id != id) throw new InputError("作品记录与目录不匹配。");
+        return state;
+    }
     private WorkState Owned(string id, string owner) =>
         ReadState(id) is { } work && work.Owner == owner ? work : throw new InputError("作品不存在或无权访问。");
     private static void Sync(string directory)
@@ -89,7 +102,7 @@ public sealed partial class Works : IHostedService
         if (string.IsNullOrEmpty(title) || title.Length > 160 || title.Any(char.IsControl))
             throw new InputError("作品名称需为 1–160 个字符，且不能包含控制字符。");
         string id = request.Id ?? Guid.NewGuid().ToString("N");
-        if (!Storage.ValidId(id)) throw new InputError("作品 ID 无效。");
+        if (!IsWorkId(id)) throw new InputError("作品 ID 无效。");
         lock (gate)
         {
             if (ReadState(id) is { } existing)
@@ -129,8 +142,8 @@ public sealed partial class Works : IHostedService
 
     private WorkState? TryReadState(string id)
     {
-        try { return ReadState(id) is { } state && state.View?.Id == id ? state : null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+        try { return ReadState(id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InputError) { return null; }
     }
 
     private static bool Digest(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);

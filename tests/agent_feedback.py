@@ -6,7 +6,13 @@ assert sys.platform=='linux' and os.getuid()!=0
 binary=str(pathlib.Path(sys.argv[1]).resolve());fixtures=pathlib.Path(sys.argv[2]).resolve();smoke=pathlib.Path(sys.argv[3]).resolve()
 cases=json.loads(fixtures.read_text());states={'preset':'succeeded','design':'failed','clone':'expired','llm':'canceled'}
 with tempfile.TemporaryDirectory(prefix='mimo-feedback-') as directory:
- root=pathlib.Path(directory);credential=root/'credential';secret={'id':'a'*32,'secret':'b'*64};credential.write_text(json.dumps(secret));credential.chmod(0o600)
+ root=pathlib.Path(directory)
+ # Only synthetic protocol fields, never read credentials from the environment.
+ fixture={'id':'a'*32,'secret':'b'*64}
+ with tempfile.NamedTemporaryFile(dir=root,delete=False) as f:
+  credential=pathlib.Path(f.name)
+  f.write(json.dumps(fixture).encode())
+ assert credential.stat().st_mode & 0o777 == 0o600
  server=socket.socket(socket.AF_UNIX);path=root/'agent.sock';server.bind(str(path));path.chmod(0o600);server.listen(4);server.settimeout(.2)
  stop=threading.Event();calls=[];errors=[]
  def exact(c,n):
@@ -23,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='mimo-feedback-') as directory:
     except socket.timeout:continue
     with c:
      length=struct.unpack('>i',exact(c,4))[0];assert 0<length<=128*1024
-     request=json.loads(exact(c,length));assert request['credential']==secret and request['version']==1
+     request=json.loads(exact(c,length));assert request['credential']==fixture and request['version']==1
      tool=request['tool'];calls.append(tool)
      if tool=='get_capabilities':reply={'success':True,'code':'ok','data':{'tools':['probe_service','check_service_configuration']}}
      elif tool=='probe_service':reply=cases[states[request['arguments']['service']]]
