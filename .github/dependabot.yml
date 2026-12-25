@@ -19,8 +19,13 @@ updates:
   - package-ecosystem: nuget
     directories: [/backend, /agent, /agent-shared, /tests, /mcp-tests]
     groups:
+      shared-mcp:
+        group-by: dependency-name
+        patterns: ["ModelContextProtocol"]
+        update-types: [minor, patch]
       dotnet:
         patterns: ["*"]
+        exclude-patterns: ["ModelContextProtocol"]
         update-types: [minor, patch]
     schedule:
       interval: weekly
