@@ -19,4 +19,6 @@ trap 'rm -rf -- "$runtime"' EXIT
 cp -R "$app/server" "$app/agent" "$runtime/"
 chmod 755 "$runtime"
 sudo python3 tests/production_gateway.py "$runtime/server/MiMoStudio"
-sudo python3 tests/agent_ipc.py "$runtime"
+# ASP.NET uses the inherited working directory as its content root.
+ipc_test="$PWD/tests/agent_ipc.py"
+(cd "$runtime/server" && sudo python3 "$ipc_test" "$runtime")
