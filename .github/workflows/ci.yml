@@ -64,7 +64,7 @@ jobs:
       - name: Linux tests
         run: bash scripts/linux-tests.sh
       - id: bundle
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: fpk-${{ github.run_attempt }}
           path: release/
