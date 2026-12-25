@@ -24,7 +24,12 @@ with tarfile.open(path,'r:gz') as outer:
         assert config['gatewayPrefix']=='/app/mimotts' and config['gatewaySocket']=='app.sock' and not config['allUsers']
         assert read('agent/MiMoStudio.Agent')[:4]==b'\x7fELF' and members['agent/MiMoStudio.Agent'].mode&0o111
         assert 'agent/libcoreclr.so' in members and 'agent/ModelContextProtocol.dll' in members and 'agent/Agent.Shared.dll' in members
-        assert any('ModelContextProtocol' in n and n.endswith('.LICENSE') for n in members)
+        for package in ('ModelContextProtocol', 'ModelContextProtocol.Core'):
+            for notice in ('ModelContextProtocol.LICENSE', 'ModelContextProtocol.NOTICES'):
+                assert any(n.startswith('server/licenses/'+package+'-') and n.endswith('/'+notice)
+                           and m.size > 0 for n,m in members.items()), (package, notice)
+        assert any(n.startswith('server/licenses/Microsoft.Extensions.AI.Abstractions-')
+                   and n.endswith('.LICENSE') and m.size > 0 for n,m in members.items())
         assert read('server/MiMoStudio')[:4]==b'\x7fELF'
         assert members['server/MiMoStudio'].mode&0o111
         assert 'server/libcoreclr.so' in members and 'server/wwwroot/index.html' in members
