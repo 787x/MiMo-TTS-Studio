@@ -18,6 +18,9 @@ updates:
       interval: weekly
   - package-ecosystem: nuget
     directories: [/backend, /agent, /agent-shared, /tests, /mcp-tests]
+    ignore:
+      - dependency-name: "Microsoft.Extensions.Hosting"
+        update-types: ["version-update:semver-major"]
     groups:
       shared-mcp:
         group-by: dependency-name
