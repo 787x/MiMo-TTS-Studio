@@ -49,6 +49,19 @@ internal static class LongWorkTests
             works.Delete(other.Id, "1001");
             foreach (var work in listing) works.Delete(work.Id, Owner);
 
+            const string mixedId = "0123456789AbCdEf0123456789AbCdEf";
+            foreach (string invalid in new[] { "../" + mixedId, "/" + mixedId, " " + mixedId, mixedId + "\n", mixedId[..31] + "/" })
+                reject(() => works.Create(Owner, new("Invalid", invalid)), "work IDs must be exactly 32 hex digits");
+            works.Create(Owner, new("Mixed case", mixedId));
+            string mixedManifest = Path.Combine(storage.WorksRoot, mixedId, "work.json");
+            string originalJson = File.ReadAllText(mixedManifest);
+            check(works.Get(mixedId, Owner).Id == mixedId, "work ID casing survives a round trip");
+            File.WriteAllText(mixedManifest, originalJson.Replace(mixedId, Guid.NewGuid().ToString("N")));
+            reject(() => works.Get(mixedId, Owner), "a manifest cannot redirect work to a different ID");
+            reject(() => works.Create(Owner, new("Mixed case", mixedId)), "a mismatched manifest cannot be replayed");
+            File.WriteAllText(mixedManifest, originalJson);
+            works.Delete(mixedId, Owner);
+
             byte[] full = Encoding.UTF8.GetBytes(new string('字', 60_000) + "结尾");
             const int retainedBytes = 140001;
             byte[] prefix = full[..retainedBytes];

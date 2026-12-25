@@ -105,6 +105,9 @@ jobs:
           done
 
   codeql:
+    # Apply the same full-repository security gate on PRs and main.
+    env:
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
