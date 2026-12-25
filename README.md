@@ -187,7 +187,8 @@ bash scripts/build.sh
 [Studio CI](.github/workflows/ci.yml) 在 PR、推送到 `main`、推送 `v*` 标签时运行。也可在 Actions 页面手动运行检查，手动运行不会发布。构建任务保留安装包和校验文件 14 天，安全检查通过前请勿分发构建产物。
 
 - 前端执行类型检查、生产构建、Vitest、Node 测试和 Chromium 试听下载测试。浏览器测试使用模拟 API。Linux 任务验证 .NET、CLI、MCP、网关、生命周期和 FPK，普通 CI 无需 NAS 或 MiMo Key。
-- Gitleaks、ShellCheck、npm、NuGet 和 CodeQL 检查与构建并行。核心测试失败、脚本错误、密钥泄漏、高危或严重漏洞、必需扫描失败均阻止发布。中低危和常规质量提示仅警告。Dependabot 每周按 GitHub Actions、npm 和 NuGet 分组提交常规次版本及补丁更新。主版本升级单独评估，安全更新不受常规分组限制，所有 PR 均需审阅。
+- Gitleaks、ShellCheck、npm、NuGet 和 CodeQL 检查与构建并行。核心测试失败、脚本错误、密钥泄漏、高危或严重漏洞、必需扫描失败均阻止发布。中低危和常规质量提示仅警告。
+- Dependabot 每月分组提交 GitHub Actions、npm 和 NuGet 的常规次版本及补丁更新，主版本升级由维护者手动评估。所有 PR 均需审阅。Dependabot 漏洞告警和自动安全修复需在仓库设置中单独启用，不受常规更新周期限制。
 - 发布前确保 Actions 允许工作流使用 CodeQL 高级配置及发布任务的 `contents: write`。建议用仓库规则限制版本标签的创建、修改和删除，仅从已审阅的提交打标签。普通检查没有发布权限。
 
 ### 发布一个版本
